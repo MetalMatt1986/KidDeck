@@ -65,6 +65,15 @@ struct Packet {
   uint8_t    data[240];
 };
 
+struct Pt { int x, y; bool on; };
+enum AppID { APP_HOME, APP_MESSENGER, APP_REACTION, APP_DRAWING, APP_HANGMAN, APP_MADLIBS };
+
+// Explicit prototypes avoid Arduino auto-prototype issues with custom types.
+Pt getTouch();
+bool inBox(Pt p, int x, int y, int w, int h);
+AppID homeTick();
+bool tapHome(Pt p);
+
 volatile bool rxFlag = false;
 Packet rxPacket;
 
@@ -111,8 +120,6 @@ void sendSimple(PacketType t) {
 // ════════════════════════════════════════════════════════════
 //  TOUCH HELPERS
 // ════════════════════════════════════════════════════════════
-struct Pt { int x, y; bool on; };
-
 Pt getTouch() {
   Pt p = {0, 0, false};
   if (touch.tirqTouched() && touch.touched()) {
@@ -242,7 +249,6 @@ bool kbTick(String &typed, int maxLen) {
 // ════════════════════════════════════════════════════════════
 //  APP ENUM
 // ════════════════════════════════════════════════════════════
-enum AppID { APP_HOME, APP_MESSENGER, APP_REACTION, APP_DRAWING, APP_HANGMAN, APP_MADLIBS };
 AppID curApp = APP_HOME;
 
 // ════════════════════════════════════════════════════════════
