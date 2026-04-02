@@ -38,6 +38,13 @@ TFT_eSPI tft = TFT_eSPI();
 #define COL_PURPLE 0xF81F
 #define COL_ORANGE 0xFD20
 
+// ── Backlight (CYD usually uses GPIO 21) ───────────────────
+#if defined(TFT_BL)
+#define LCD_BL_PIN TFT_BL
+#else
+#define LCD_BL_PIN 21
+#endif
+
 // ════════════════════════════════════════════════════════════
 //  ESP-NOW
 // ════════════════════════════════════════════════════════════
@@ -65,11 +72,27 @@ struct Packet {
   uint8_t    data[240];
 };
 
+struct Pt { int x, y; bool on; };
+enum AppID { APP_HOME, APP_MESSENGER, APP_REACTION, APP_DRAWING, APP_HANGMAN, APP_MADLIBS };
+
+// Explicit prototypes avoid Arduino auto-prototype issues with custom types.
+Pt getTouch();
+bool inBox(Pt p, int x, int y, int w, int h);
+AppID homeTick();
+bool tapHome(Pt p);
+void initBacklight();
+
 volatile bool rxFlag = false;
 Packet rxPacket;
 
-void onReceive(const uint8_t *mac, const uint8_t *inData, int inLen) {
-  memcpy(&rxPacket, inData, min(inLen, (int)sizeof(rxPacket)));
+void onReceivePacket(const uint8_t *mac, const uint8_t *inData, int inLen) {
+  if (!mac || !inData || inLen <= 0) return;
+
+  Packet incoming = {};
+  memcpy(&incoming, inData, min(inLen, (int)sizeof(incoming)));
+  if (incoming.len > sizeof(incoming.data)) incoming.len = sizeof(incoming.data);
+  rxPacket = incoming;
+
   if (!peerPaired) {
     memcpy(peerMAC, mac, 6);
     esp_now_peer_info_t pi = {};
@@ -81,6 +104,17 @@ void onReceive(const uint8_t *mac, const uint8_t *inData, int inLen) {
   rxFlag = true;
 }
 
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+void onReceive(const esp_now_recv_info_t *info, const uint8_t *inData, int inLen) {
+  if (!info) return;
+  onReceivePacket(info->src_addr, inData, inLen);
+}
+#else
+void onReceive(const uint8_t *mac, const uint8_t *inData, int inLen) {
+  onReceivePacket(mac, inData, inLen);
+}
+#endif
+
 void sendPkt(Packet &p) {
   uint8_t *dest = peerPaired ? peerMAC : broadcastMAC;
   esp_now_send(dest, (uint8_t *)&p, sizeof(Packet));
@@ -91,11 +125,18 @@ void sendSimple(PacketType t) {
   sendPkt(p);
 }
 
+void initBacklight() {
+  pinMode(LCD_BL_PIN, OUTPUT);
+#if defined(TFT_BACKLIGHT_ON)
+  digitalWrite(LCD_BL_PIN, TFT_BACKLIGHT_ON);
+#else
+  digitalWrite(LCD_BL_PIN, HIGH);
+#endif
+}
+
 // ════════════════════════════════════════════════════════════
 //  TOUCH HELPERS
 // ════════════════════════════════════════════════════════════
-struct Pt { int x, y; bool on; };
-
 Pt getTouch() {
   Pt p = {0, 0, false};
   if (touch.tirqTouched() && touch.touched()) {
@@ -225,7 +266,6 @@ bool kbTick(String &typed, int maxLen) {
 // ════════════════════════════════════════════════════════════
 //  APP ENUM
 // ════════════════════════════════════════════════════════════
-enum AppID { APP_HOME, APP_MESSENGER, APP_REACTION, APP_DRAWING, APP_HANGMAN, APP_MADLIBS };
 AppID curApp = APP_HOME;
 
 // ════════════════════════════════════════════════════════════
@@ -1072,6 +1112,8 @@ bool mlTick() {
 // ════════════════════════════════════════════════════════════
 void setup() {
   Serial.begin(115200);
+
+  initBacklight();
 
   // Display
   tft.init();
