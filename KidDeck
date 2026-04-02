@@ -38,6 +38,13 @@ TFT_eSPI tft = TFT_eSPI();
 #define COL_PURPLE 0xF81F
 #define COL_ORANGE 0xFD20
 
+// ── Backlight (CYD usually uses GPIO 21) ───────────────────
+#if defined(TFT_BL)
+#define LCD_BL_PIN TFT_BL
+#else
+#define LCD_BL_PIN 21
+#endif
+
 // ════════════════════════════════════════════════════════════
 //  ESP-NOW
 // ════════════════════════════════════════════════════════════
@@ -73,6 +80,7 @@ Pt getTouch();
 bool inBox(Pt p, int x, int y, int w, int h);
 AppID homeTick();
 bool tapHome(Pt p);
+void initBacklight();
 
 volatile bool rxFlag = false;
 Packet rxPacket;
@@ -115,6 +123,15 @@ void sendPkt(Packet &p) {
 void sendSimple(PacketType t) {
   Packet p; p.type = t; p.len = 0;
   sendPkt(p);
+}
+
+void initBacklight() {
+  pinMode(LCD_BL_PIN, OUTPUT);
+#if defined(TFT_BACKLIGHT_ON)
+  digitalWrite(LCD_BL_PIN, TFT_BACKLIGHT_ON);
+#else
+  digitalWrite(LCD_BL_PIN, HIGH);
+#endif
 }
 
 // ════════════════════════════════════════════════════════════
@@ -1095,6 +1112,8 @@ bool mlTick() {
 // ════════════════════════════════════════════════════════════
 void setup() {
   Serial.begin(115200);
+
+  initBacklight();
 
   // Display
   tft.init();
